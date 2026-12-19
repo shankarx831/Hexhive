@@ -1,32 +1,12 @@
-import React, { useEffect, useState, memo } from 'react';
+import React, { memo } from 'react';
+import { useTheme } from '../context/ThemeContext';
 
 const ThemeToggle = memo(() => {
-    const [theme, setTheme] = useState(() => {
-
-        if (localStorage.getItem('theme')) {
-            return localStorage.getItem('theme');
-        }
-        if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-            return 'dark';
-        }
-        return 'light';
-    });
-
-    // Effect to apply the class to HTML
-    useEffect(() => {
-        const root = document.documentElement;
-        if (theme === 'dark') {
-            root.classList.add('dark');
-        } else {
-            root.classList.remove('dark');
-        }
-        localStorage.setItem('theme', theme);
-    }, [theme]);
+    const { theme, toggleTheme: switchTheme } = useTheme();
 
     // Optimized toggle using View Transitions API (native, performant)
     const toggleTheme = async (e) => {
         const isDark = theme === 'dark';
-        const newTheme = isDark ? 'light' : 'dark';
 
         // Use View Transitions API if supported - this is GPU-accelerated
         if (document.startViewTransition) {
@@ -44,7 +24,7 @@ const ThemeToggle = memo(() => {
             }
 
             const transition = document.startViewTransition(() => {
-                setTheme(newTheme);
+                switchTheme();
             });
 
             try {
@@ -93,7 +73,7 @@ const ThemeToggle = memo(() => {
                 document.documentElement.classList.remove('theme-transition-reverse');
             }
         } else {
-            setTheme(newTheme);
+            switchTheme();
         }
     };
 

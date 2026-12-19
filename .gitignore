@@ -2,14 +2,17 @@
 
 # dependencies
 /node_modules
+frontend/node_modules
 /.pnp
 .pnp.js
 
 # testing
 /coverage
+frontend/coverage
 
 # production
 /build
+frontend/build
 
 # misc
 .DS_Store
@@ -25,4 +28,17 @@ yarn-error.log*
 # Documentation
 SEO_GUIDE.md
 PERFORMANCE.md
+
+# Backend (Python / SQLite / Uploads)
+.env
+backend/.env
+backend/.venv
+backend/__pycache__
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+backend/.jwt_secret
+backend/uploads/*
+!backend/uploads/.gitkeep
+
 

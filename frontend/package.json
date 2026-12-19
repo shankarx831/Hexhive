@@ -37,7 +37,8 @@
   "scripts": {
     "start": "vite",
     "dev": "vite",
-    "build": "vite build",
+    "build:protected": "node scripts/build-protected.mjs",
+    "build": "node scripts/build-protected.mjs && vite build",
     "preview": "vite preview",
     "predeploy": "npm run build && cp build/index.html build/404.html",
     "deploy": "gh-pages -d build",

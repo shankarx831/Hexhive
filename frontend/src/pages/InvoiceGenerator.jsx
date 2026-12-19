@@ -2,13 +2,168 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { PDFViewer, usePDF } from '@react-pdf/renderer';
 import InvoiceDocument from '../components/InvoiceDocument';
 import InvoiceHtmlPreview from '../components/InvoiceHtmlPreview';
-import { FileText, Download, Plus, Trash2, Settings, Eye, EyeOff } from 'lucide-react';
+import {
+  FileText,
+  Download,
+  Plus,
+  Trash2,
+  Settings,
+  Eye,
+  EyeOff,
+  Save,
+  Search,
+  History,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react';
 
 const InvoiceGenerator = () => {
   const [gstMode, setGstMode] = useState('inclusive');
   const [gstRate, setGstRate] = useState(18);
   const [taxType, setTaxType] = useState('cgst_sgst');
   const [previewMode, setPreviewMode] = useState('html'); // 'html' or 'pdf'
+  const [lookupNo, setLookupNo] = useState('');
+  const [savedInvoices, setSavedInvoices] = useState([]);
+  const [showSavedList, setShowSavedList] = useState(false);
+  const [dbBusy, setDbBusy] = useState(false);
+  const [dbStatus, setDbStatus] = useState(null); // { type: 'success' | 'error', text: string }
+
+  const getToken = () =>
+    (typeof window !== 'undefined' && window.__HEXHIVE_SHARED__?.getAuthToken?.()) || null;
+
+  const showStatus = (type, text) => {
+    setDbStatus({ type, text });
+    setTimeout(() => setDbStatus(null), 4000);
+  };
+
+  const fetchSavedList = async () => {
+    const token = getToken();
+    if (!token) return;
+    try {
+      const res = await fetch('/api/invoices?limit=50', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setSavedInvoices(json.invoices || []);
+      }
+    } catch {
+      // ignore background list error
+    }
+  };
+
+  useEffect(() => {
+    fetchSavedList();
+  }, []);
+
+  const applyInvoice = (inv) => {
+    setGstMode(inv.gst_mode || 'inclusive');
+    setGstRate(Number(inv.gst_rate ?? 18));
+    setTaxType(inv.tax_type || 'cgst_sgst');
+    setDisplayOptions(inv.display_options || { showBankDetails: true, showBuyerGst: true });
+    setData({
+      invNo: inv.inv_no || '',
+      date: inv.date || new Date().toISOString().split('T')[0],
+      customerName: inv.customer_name || '',
+      customerAddr: inv.customer_addr || '',
+      customerPhone: inv.customer_phone || '',
+      buyerGst: inv.buyer_gst || '',
+      items: Array.isArray(inv.items) && inv.items.length > 0
+        ? inv.items
+        : [{ id: Date.now(), desc: '', hsn: '', qty: 1, total: 0 }],
+    });
+    setLookupNo(inv.inv_no || '');
+    setShowSavedList(false);
+    showStatus('success', `Loaded Invoice #${inv.inv_no}`);
+  };
+
+  const handleRetrieveInvoice = async (invNoArg) => {
+    const target = (invNoArg ?? lookupNo).trim();
+    if (!target) {
+      showStatus('error', 'Enter an invoice number to retrieve.');
+      return;
+    }
+    const token = getToken();
+    if (!token) {
+      showStatus('error', 'Please sign in as admin to retrieve invoices.');
+      return;
+    }
+    setDbBusy(true);
+    try {
+      const res = await fetch(`/api/invoices/${encodeURIComponent(target)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showStatus('error', json?.detail || `Invoice #${target} not found.`);
+        return;
+      }
+      applyInvoice(json.invoice);
+    } catch {
+      showStatus('error', 'Could not reach backend server.');
+    } finally {
+      setDbBusy(false);
+    }
+  };
+
+  const handleSaveInvoice = async () => {
+    const cleanNo = (data.invNo || '').trim();
+    if (!cleanNo) {
+      showStatus('error', 'Invoice number is required before saving.');
+      return;
+    }
+    const token = getToken();
+    if (!token) {
+      showStatus('error', 'Please sign in as admin to save invoices.');
+      return;
+    }
+    const totals = calculateTotals(data.items, gstMode, gstRate, taxType);
+    setDbBusy(true);
+    try {
+      const res = await fetch('/api/invoices', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          inv_no: cleanNo,
+          date: data.date,
+          customer_name: data.customerName,
+          customer_addr: data.customerAddr,
+          customer_phone: data.customerPhone,
+          buyer_gst: data.buyerGst,
+          gst_mode: gstMode,
+          gst_rate: gstRate,
+          tax_type: taxType,
+          display_options: displayOptions,
+          items: data.items,
+          subtotal: totals.subTotal,
+          cgst: totals.cgst,
+          sgst: totals.sgst,
+          igst: totals.igst,
+          total_tax: totals.totalTax,
+          grand_total: totals.grandTotal,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showStatus('error', json?.detail || 'Failed to save invoice.');
+        return;
+      }
+      showStatus(
+        'success',
+        json.action === 'updated'
+          ? `Updated Invoice #${cleanNo} in DB.`
+          : `Saved Invoice #${cleanNo} to DB.`
+      );
+      fetchSavedList();
+    } catch {
+      showStatus('error', 'Could not reach backend server.');
+    } finally {
+      setDbBusy(false);
+    }
+  };
 
   const [displayOptions, setDisplayOptions] = useState({
     showBankDetails: true,
@@ -111,6 +266,83 @@ const InvoiceGenerator = () => {
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 scrollbar-thin scrollbar-thumb-gray-400 scrollbar-track-transparent">
+
+          {/* Retrieve Invoice from DB */}
+          <div className="bg-primary/5 dark:bg-gray-700/60 p-4 rounded-lg border border-primary/20 dark:border-gray-600/60 mb-5">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-xs font-bold text-primary dark:text-accent-light uppercase tracking-wide flex items-center">
+                <Search className="w-3.5 h-3.5 mr-1.5" /> Retrieve Saved Invoice
+              </h3>
+              <button
+                type="button"
+                onClick={() => { setShowSavedList((v) => !v); fetchSavedList(); }}
+                className="text-xs font-semibold text-accent hover:underline flex items-center gap-1"
+              >
+                <History className="w-3 h-3" />
+                Saved ({savedInvoices.length})
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={lookupNo}
+                onChange={(e) => setLookupNo(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleRetrieveInvoice()}
+                placeholder="Enter Inv. No (e.g., 208)"
+                className={inputClass}
+              />
+              <button
+                type="button"
+                disabled={dbBusy}
+                onClick={() => handleRetrieveInvoice()}
+                className="px-4 py-2 rounded-md text-xs font-bold bg-primary dark:bg-accent text-white hover:opacity-90 disabled:opacity-50 whitespace-nowrap transition"
+              >
+                {dbBusy ? '...' : 'Retrieve'}
+              </button>
+            </div>
+
+            {dbStatus && (
+              <div
+                className={`mt-2.5 flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded ${
+                  dbStatus.type === 'error'
+                    ? 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300'
+                    : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                }`}
+              >
+                {dbStatus.type === 'error' ? (
+                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+                )}
+                <span>{dbStatus.text}</span>
+              </div>
+            )}
+
+            {showSavedList && (
+              <div className="mt-3 max-h-40 overflow-y-auto rounded border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 divide-y divide-gray-100 dark:divide-gray-700">
+                {savedInvoices.length === 0 ? (
+                  <p className="p-3 text-xs text-gray-400 text-center">No saved invoices yet.</p>
+                ) : (
+                  savedInvoices.map((inv) => (
+                    <button
+                      key={inv.inv_no}
+                      type="button"
+                      onClick={() => applyInvoice(inv)}
+                      className="w-full px-3 py-2 text-left hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center justify-between text-xs transition"
+                    >
+                      <span className="truncate">
+                        <strong className="text-primary dark:text-accent-light">#{inv.inv_no}</strong>
+                        {inv.customer_name ? ` — ${inv.customer_name}` : ''}
+                      </span>
+                      <span className="font-semibold text-gray-600 dark:text-gray-300 ml-2 flex-shrink-0">
+                        ₹{Number(inv.grand_total || 0).toLocaleString('en-IN')}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Display Settings */}
           <div className="bg-white/50 dark:bg-gray-700/50 p-4 rounded-lg border border-gray-200/50 dark:border-gray-600/50 mb-6 shadow-sm transition-colors duration-300 backdrop-blur-sm">
@@ -233,7 +465,16 @@ const InvoiceGenerator = () => {
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-white/20 dark:border-gray-700 bg-white/95 dark:bg-gray-800/95 transition-colors duration-300">
+        <div className="p-4 border-t border-white/20 dark:border-gray-700 bg-white/95 dark:bg-gray-800/95 transition-colors duration-300 space-y-2">
+          <button
+            type="button"
+            disabled={dbBusy}
+            onClick={handleSaveInvoice}
+            className="flex justify-center items-center w-full bg-accent hover:bg-accent-light text-white font-bold py-2.5 rounded-lg shadow transition-all disabled:opacity-60 cursor-pointer"
+          >
+            <Save className="mr-2 h-4 w-4" />
+            {dbBusy ? 'Saving...' : `Save Invoice #${data.invNo || '...'} to DB`}
+          </button>
           <DownloadButton
             data={data}
             totals={downloadTotals}

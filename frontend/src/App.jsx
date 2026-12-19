@@ -5,14 +5,14 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ScrollToTop from './components/ScrollToTop';
 import PrivateRoute from './components/PrivateRoute';
+import ProtectedModuleLoader from './components/ProtectedModuleLoader';
 
 // Lazy Load Pages for Performance Optimization
 const Home = lazy(() => import('./pages/Home'));
 const Programs = lazy(() => import('./pages/Programs'));
 const Register = lazy(() => import('./pages/Register'));
-const CertificateGenerator = lazy(() => import('./pages/CertificateGenerator'));
 const Login = lazy(() => import('./pages/Login'));
-const InvoiceGenerator = lazy(() => import('./pages/InvoiceGenerator'));
+const Inventory = lazy(() => import('./pages/Inventory'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const BecomeInstructor = lazy(() => import('./pages/business/BecomeInstructor'));
 const HireFromHexhive = lazy(() => import('./pages/business/HireFromHexhive'));
@@ -148,13 +148,13 @@ function App() {
                 </AnimatedPage>
               }
             />
-            {/* PROTECTED ROUTES */}
+            {/* PROTECTED ROUTES (JS modules served by backend only when admin is logged in) */}
             <Route
               path="/certificate"
               element={
                 <PrivateRoute>
                   <AnimatedPage>
-                    <CertificateGenerator />
+                    <ProtectedModuleLoader moduleName="certificate" label="Certificate Generator" />
                   </AnimatedPage>
                 </PrivateRoute>
               }
@@ -164,7 +164,17 @@ function App() {
               element={
                 <PrivateRoute>
                   <AnimatedPage>
-                    <InvoiceGenerator />
+                    <ProtectedModuleLoader moduleName="invoice" label="Invoice Generator" />
+                  </AnimatedPage>
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/inventory"
+              element={
+                <PrivateRoute>
+                  <AnimatedPage>
+                    <Inventory />
                   </AnimatedPage>
                 </PrivateRoute>
               }

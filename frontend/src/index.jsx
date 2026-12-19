@@ -10,8 +10,10 @@ import './index.css';
 // Import App Component
 import App from './App';
 
-// Auth
+// Providers
+import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
+import { InventoryProvider } from './context/InventoryContext';
 
 // --- POLYFILLS (Must run AFTER imports) ---
 window.Buffer = Buffer;
@@ -21,11 +23,15 @@ const root = createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
     <HelmetProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <InventoryProvider>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </InventoryProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </HelmetProvider>
   </React.StrictMode>
 );

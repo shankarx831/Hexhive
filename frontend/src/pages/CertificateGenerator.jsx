@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PDFDownloadLink } from '@react-pdf/renderer';
 import CertificatePDF from '../components/CertificatePDF';
+import { processCertInput } from '../utils/certCrypto';
 
 const CertificateGenerator = () => {
     // State management
@@ -15,6 +16,36 @@ const CertificateGenerator = () => {
         certificateId: 'HEX/INT/2025/101', // NEW FIELD DEFAULT
         signatory: 'V. Durai Murugan'
     });
+
+    // --- Code Generator & Verifier (compatible with hexhive.neocities.org) ---
+    const [masterKey, setMasterKey] = useState('');
+    const [showKey, setShowKey] = useState(false);
+    const [cryptoInput, setCryptoInput] = useState('');
+    const [cryptoOut, setCryptoOut] = useState({ hash: '', decrypted: '', valid: null });
+    const [copiedField, setCopiedField] = useState('');
+
+    useEffect(() => {
+        let active = true;
+        processCertInput(cryptoInput, masterKey)
+            .then((result) => {
+                if (active) setCryptoOut(result);
+            })
+            .catch(() => {
+                if (active) setCryptoOut({ hash: '', decrypted: '', valid: false });
+            });
+        return () => { active = false; };
+    }, [cryptoInput, masterKey]);
+
+    const copyText = async (value, field) => {
+        if (!value) return;
+        try {
+            await navigator.clipboard.writeText(value);
+            setCopiedField(field);
+            setTimeout(() => setCopiedField(''), 1800);
+        } catch {
+            // clipboard unavailable
+        }
+    };
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -206,6 +237,142 @@ const CertificateGenerator = () => {
                             </PDFDownloadLink>
                         </div>
                     </form>
+                </div>
+
+                {/* Certificate Code Generator & Verifier (Base62 AES-CTR) */}
+                <div className="mt-10 bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 overflow-hidden transition-colors duration-300">
+                    <div className="px-6 py-4 bg-primary dark:bg-gray-900 border-b border-gray-200/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div>
+                            <h2 className="text-xl font-bold font-heading text-white">
+                                Certificate Code Generator &amp; Verifier
+                            </h2>
+                            <p className="text-xs text-gray-200/80 mt-0.5">
+                                Compatible with your existing Base62 + AES-CTR codes
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setCryptoInput(formData.certificateId || '')}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent text-white hover:bg-accent-light transition self-start sm:self-auto"
+                        >
+                            Use Certificate ID
+                        </button>
+                    </div>
+
+                    <div className="p-6 md:p-8 space-y-5">
+                        {/* Master Key */}
+                        <div>
+                            <div className="flex items-center justify-between mb-2">
+                                <label htmlFor="certMasterKey" className="block text-sm font-bold text-gray-700 dark:text-gray-300">
+                                    Master Key
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowKey((v) => !v)}
+                                    className="text-xs font-semibold text-accent hover:underline"
+                                >
+                                    {showKey ? 'Hide' : 'Show'}
+                                </button>
+                            </div>
+                            <input
+                                id="certMasterKey"
+                                type={showKey ? 'text' : 'password'}
+                                value={masterKey}
+                                onChange={(e) => setMasterKey(e.target.value)}
+                                placeholder="Enter master key to generate or verify codes"
+                                autoComplete="off"
+                                className="w-full px-4 py-3 rounded-lg border-2 border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:border-accent focus:ring-4 focus:ring-accent/10 transition-all"
+                            />
+                        </div>
+
+                        {/* Input Data / Code */}
+                        <div>
+                            <label htmlFor="certCryptoInput" className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">
+                                Input Data or Verification Code
+                            </label>
+                            <input
+                                id="certCryptoInput"
+                                type="text"
+                                value={cryptoInput}
+                                onChange={(e) => setCryptoInput(e.target.value)}
+                                placeholder="Enter Certificate ID / text to encode, or paste Base62 code to verify"
+                                className="w-full px-4 py-3 rounded-lg border-2 border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-mono text-sm focus:outline-none focus:border-accent focus:ring-4 focus:ring-accent/10 transition-all"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-1">
+                            {/* Box 3: Generated Code */}
+                            <div>
+                                <div className="flex items-center justify-between mb-2">
+                                    <label htmlFor="certOutputHash" className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                        Generated Code (Base62)
+                                    </label>
+                                    <div className="flex items-center gap-2">
+                                        {cryptoOut.hash && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => copyText(cryptoOut.hash, 'hash')}
+                                                    className="text-xs font-semibold text-accent hover:underline"
+                                                >
+                                                    {copiedField === 'hash' ? 'Copied!' : 'Copy'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFormData((prev) => ({ ...prev, certificateId: cryptoOut.hash }))}
+                                                    className="text-xs font-semibold text-primary dark:text-accent-light hover:underline"
+                                                >
+                                                    Apply to PDF
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                                <input
+                                    id="certOutputHash"
+                                    type="text"
+                                    readOnly
+                                    value={cryptoOut.hash}
+                                    placeholder="Encoded code appears here"
+                                    className="w-full px-4 py-3 rounded-lg border-2 border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/60 text-gray-900 dark:text-white font-mono text-sm"
+                                />
+                            </div>
+
+                            {/* Box 4: Verified / Decrypted */}
+                            <div>
+                                <div className="flex items-center justify-between mb-2">
+                                    <label htmlFor="certOutputDec" className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                        Verified / Decrypted Output
+                                    </label>
+                                    {cryptoOut.valid === true && (
+                                        <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                                            VALID
+                                        </span>
+                                    )}
+                                </div>
+                                <input
+                                    id="certOutputDec"
+                                    type="text"
+                                    readOnly
+                                    value={
+                                        cryptoOut.valid === null
+                                            ? ''
+                                            : cryptoOut.valid
+                                                ? cryptoOut.decrypted
+                                                : '⛔ LOCKED / INVALID'
+                                    }
+                                    placeholder="Decoded result appears here"
+                                    className={`w-full px-4 py-3 rounded-lg border-2 bg-gray-50 dark:bg-gray-900/60 font-mono text-sm font-semibold ${
+                                        cryptoOut.valid === true
+                                            ? 'border-emerald-400 text-emerald-700 dark:text-emerald-400'
+                                            : cryptoOut.valid === false
+                                                ? 'border-red-400 text-red-600 dark:text-red-400'
+                                                : 'border-gray-200 dark:border-gray-600 text-gray-900 dark:text-white'
+                                    }`}
+                                />
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </section>
         </main>

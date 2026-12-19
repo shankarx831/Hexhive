@@ -21,15 +21,12 @@ const Login = () => {
         setError('');
         setIsLoading(true);
 
-        // Simulate network delay for better UX
-        await new Promise(resolve => setTimeout(resolve, 800));
+        const result = await login(username, password);
 
-        const success = login(username, password);
-
-        if (success) {
+        if (result?.success) {
             navigate(from, { replace: true });
         } else {
-            setError('Invalid credentials. Please try again.');
+            setError(result?.error || 'Invalid credentials. Please try again.');
             setIsLoading(false);
         }
     };
