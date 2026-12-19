@@ -10,9 +10,10 @@ frontend/node_modules
 /coverage
 frontend/coverage
 
-# production
+# production (built in CI onto the deploy branch, kept out of main)
 /build
 frontend/build
+backend/protected_modules/*.js
 
 # misc
 .DS_Store

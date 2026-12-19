@@ -1165,3 +1165,32 @@ def delete_invoice(
             raise HTTPException(status_code=404, detail=f"Invoice '{clean_no}' not found.")
         conn.execute("DELETE FROM invoices WHERE id = ?", (existing["id"],))
     return {"message": f"Invoice '{clean_no}' deleted.", "inv_no": clean_no}
+
+
+# ---------- Public Frontend Static Bundle (Single-Service Deploy) ----------
+
+FRONTEND_BUILD_DIR = (BASE_DIR.parent / "frontend" / "build").resolve()
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def serve_frontend(full_path: str):
+    """Serve built React/Vite static assets and fall back to index.html for SPA routes."""
+    if full_path.startswith("api/") or full_path == "api" or full_path.startswith("uploads/"):
+        raise HTTPException(status_code=404, detail="Not found.")
+
+    if not FRONTEND_BUILD_DIR.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Frontend bundle not built. Run 'cd frontend && npm run build'.",
+        )
+
+    if full_path:
+        candidate = (FRONTEND_BUILD_DIR / full_path).resolve()
+        # Prevent path traversal outside frontend/build
+        if candidate.is_relative_to(FRONTEND_BUILD_DIR) and candidate.is_file():
+            return FileResponse(str(candidate))
+
+    index_file = FRONTEND_BUILD_DIR / "index.html"
+    if index_file.is_file():
+        return FileResponse(str(index_file))
+    raise HTTPException(status_code=404, detail="Frontend index.html not found.")
